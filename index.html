@@ -1,0 +1,563 @@
+
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>HTML Editor</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg: #1e1e2e;
+      --surface: #27273a;
+      --surface2: #313145;
+      --border: #44445a;
+      --accent: #7c7cff;
+      --accent-hover: #9a9aff;
+      --danger: #ff6b6b;
+      --danger-hover: #ff8e8e;
+      --warning: #ffa94d;
+      --warning-hover: #ffc078;
+      --success: #69db7c;
+      --text: #cdd6f4;
+      --text-muted: #888aaa;
+      --font-ui: 'Segoe UI', system-ui, sans-serif;
+      --font-code: 'Cascadia Code', 'Fira Code', 'Consolas', 'Courier New', monospace;
+      --radius: 8px;
+      --toolbar-h: 56px;
+      --status-h: 28px;
+    }
+
+    html, body {
+      height: 100%;
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--font-ui);
+      overflow: hidden;
+    }
+
+    /* ── TOOLBAR ── */
+    #toolbar {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 0 16px;
+      height: var(--toolbar-h);
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      flex-shrink: 0;
+    }
+
+    #toolbar .brand {
+      font-weight: 700;
+      font-size: 1rem;
+      color: var(--accent);
+      letter-spacing: .04em;
+      margin-right: 8px;
+      white-space: nowrap;
+    }
+
+    #toolbar .spacer { flex: 1; }
+
+    button {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 14px;
+      border: none;
+      border-radius: var(--radius);
+      font-family: var(--font-ui);
+      font-size: .82rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background .15s, transform .1s;
+      white-space: nowrap;
+    }
+    button:active { transform: scale(.96); }
+
+    #btn-download { background: var(--accent); color: #fff; }
+    #btn-download:hover { background: var(--accent-hover); }
+
+    #btn-reset { background: var(--warning); color: #1a1a2e; }
+    #btn-reset:hover { background: var(--warning-hover); }
+
+    #btn-clear { background: var(--danger); color: #fff; }
+    #btn-clear:hover { background: var(--danger-hover); }
+
+    /* ── MAIN LAYOUT ── */
+    #app {
+      display: flex;
+      flex-direction: column;
+      height: 100vh;
+    }
+
+    #workspace {
+      display: flex;
+      flex: 1;
+      overflow: hidden;
+      min-height: 0;
+    }
+
+    /* ── PANES ── */
+    .pane {
+      display: flex;
+      flex-direction: column;
+      flex: 1;
+      min-width: 0;
+      min-height: 0;
+    }
+
+    .pane + .pane {
+      border-left: 1px solid var(--border);
+    }
+
+    .pane-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 14px;
+      height: 32px;
+      background: var(--surface2);
+      border-bottom: 1px solid var(--border);
+      font-size: .72rem;
+      font-weight: 700;
+      letter-spacing: .08em;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      flex-shrink: 0;
+    }
+
+    /* ── EDITOR ── */
+    #editor {
+      flex: 1;
+      width: 100%;
+      resize: none;
+      border: none;
+      outline: none;
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--font-code);
+      font-size: .88rem;
+      line-height: 1.65;
+      padding: 14px 16px;
+      tab-size: 2;
+      -moz-tab-size: 2;
+      overflow: auto;
+      min-height: 0;
+    }
+    #editor::selection { background: #44448a; }
+
+    /* ── PREVIEW ── */
+    #preview {
+      flex: 1;
+      width: 100%;
+      border: none;
+      background: #fff;
+      min-height: 0;
+    }
+
+    /* ── STATUS BAR ── */
+    #statusbar {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 0 16px;
+      height: var(--status-h);
+      background: var(--surface);
+      border-top: 1px solid var(--border);
+      font-size: .72rem;
+      color: var(--text-muted);
+      flex-shrink: 0;
+    }
+
+    #status-indicator {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-weight: 600;
+    }
+
+    #status-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--success);
+      transition: background .2s;
+    }
+
+    #status-dot.typing { background: var(--warning); }
+
+    #char-count { margin-left: auto; }
+
+    /* ── DIVIDER (drag) ── */
+    #divider {
+      width: 5px;
+      background: var(--border);
+      cursor: col-resize;
+      flex-shrink: 0;
+      transition: background .15s;
+    }
+    #divider:hover, #divider.dragging { background: var(--accent); }
+
+    /* ── MOBILE ── */
+    @media (max-width: 700px) {
+      #workspace { flex-direction: column; }
+      .pane + .pane { border-left: none; border-top: 1px solid var(--border); }
+      #divider { display: none; }
+      #toolbar { gap: 6px; padding: 0 10px; overflow-x: auto; }
+      button { padding: 5px 10px; font-size: .78rem; }
+      #editor { font-size: .82rem; }
+    }
+
+    /* ── CONFIRM MODAL ── */
+    #modal-overlay {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(0,0,0,.55);
+      z-index: 100;
+      align-items: center;
+      justify-content: center;
+    }
+    #modal-overlay.open { display: flex; }
+
+    #modal {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 28px 32px;
+      max-width: 360px;
+      width: 90%;
+      text-align: center;
+      box-shadow: 0 8px 40px rgba(0,0,0,.5);
+    }
+    #modal h2 { font-size: 1.1rem; margin-bottom: 10px; color: var(--text); }
+    #modal p { font-size: .88rem; color: var(--text-muted); margin-bottom: 22px; line-height: 1.5; }
+    #modal .modal-btns { display: flex; gap: 10px; justify-content: center; }
+    #modal-cancel { background: var(--surface2); color: var(--text); }
+    #modal-cancel:hover { background: var(--border); }
+  </style>
+</head>
+<body>
+
+<div id="app">
+
+  <!-- TOOLBAR -->
+  <div id="toolbar">
+    <span class="brand">⟨/⟩ HTML Editor</span>
+    <div class="spacer"></div>
+    <button id="btn-download" title="Download as index.html">
+      ⬇ Download
+    </button>
+    <button id="btn-reset" title="Restore default template">
+      ↺ Reset
+    </button>
+    <button id="btn-clear" title="Clear editor">
+      ✕ Clear
+    </button>
+  </div>
+
+  <!-- WORKSPACE -->
+  <div id="workspace">
+
+    <!-- EDITOR PANE -->
+    <div class="pane" id="pane-editor">
+      <div class="pane-header">
+        <span>Editor — HTML</span>
+      </div>
+      <textarea id="editor" spellcheck="false" autocorrect="off" autocapitalize="off" autocomplete="off"></textarea>
+    </div>
+
+    <!-- DRAG DIVIDER -->
+    <div id="divider"></div>
+
+    <!-- PREVIEW PANE -->
+    <div class="pane" id="pane-preview">
+      <div class="pane-header">
+        <span>Live Preview</span>
+      </div>
+      <iframe
+        id="preview"
+        sandbox="allow-same-origin allow-forms allow-modals allow-pointer-lock allow-popups allow-scripts"
+        title="Live Preview"
+      ></iframe>
+    </div>
+
+  </div>
+
+  <!-- STATUS BAR -->
+  <div id="statusbar">
+    <span id="status-indicator">
+      <span id="status-dot"></span>
+      <span id="status-text">Saved</span>
+    </span>
+    <span id="char-count">0 chars</span>
+  </div>
+
+</div>
+
+<!-- CONFIRM MODAL -->
+<div id="modal-overlay" role="dialog" aria-modal="true">
+  <div id="modal">
+    <h2 id="modal-title">Are you sure?</h2>
+    <p id="modal-msg">This action cannot be undone.</p>
+    <div class="modal-btns">
+      <button id="modal-cancel">Cancel</button>
+      <button id="modal-confirm">Confirm</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(function () {
+  'use strict';
+
+  /* ── DEFAULT TEMPLATE ── */
+  const DEFAULT_HTML = `<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>My Page</title>
+  <style>
+    body {
+      font-family: system-ui, sans-serif;
+      max-width: 720px;
+      margin: 40px auto;
+      padding: 0 20px;
+      line-height: 1.6;
+      color: #222;
+    }
+    h1 { color: #4a4aff; }
+  </style>
+</head>
+<body>
+  <h1>Hello, World!</h1>
+  <p>Edit the HTML on the left and see the live preview here.</p>
+  <ul>
+    <li>Type freely</li>
+    <li>Changes save automatically</li>
+    <li>Download your file anytime</li>
+  </ul>
+</body>
+</html>`;
+
+  const STORAGE_KEY = 'html_editor_content';
+  const DEBOUNCE_MS = 300;
+
+  /* ── ELEMENTS ── */
+  const editor      = document.getElementById('editor');
+  const preview     = document.getElementById('preview');
+  const statusDot   = document.getElementById('status-dot');
+  const statusText  = document.getElementById('status-text');
+  const charCount   = document.getElementById('char-count');
+  const btnDownload = document.getElementById('btn-download');
+  const btnReset    = document.getElementById('btn-reset');
+  const btnClear    = document.getElementById('btn-clear');
+  const divider     = document.getElementById('divider');
+  const paneEditor  = document.getElementById('pane-editor');
+  const workspace   = document.getElementById('workspace');
+
+  /* modal */
+  const modalOverlay  = document.getElementById('modal-overlay');
+  const modalTitle    = document.getElementById('modal-title');
+  const modalMsg      = document.getElementById('modal-msg');
+  const modalConfirm  = document.getElementById('modal-confirm');
+  const modalCancel   = document.getElementById('modal-cancel');
+
+  /* ── INIT ── */
+  const saved = localStorage.getItem(STORAGE_KEY);
+  editor.value = (saved !== null && saved !== undefined) ? saved : DEFAULT_HTML;
+  updatePreview();
+  updateStatus('saved');
+  updateCharCount();
+
+  /* ── DEBOUNCE ── */
+  let debounceTimer = null;
+
+  function debounce(fn, ms) {
+    clearTimeout(debounceTimer);
+    debounceTimer = setTimeout(fn, ms);
+  }
+
+  /* ── EDITOR INPUT ── */
+  editor.addEventListener('input', () => {
+    updateStatus('typing');
+    updateCharCount();
+    debounce(() => {
+      updatePreview();
+      saveToStorage();
+      updateStatus('saved');
+    }, DEBOUNCE_MS);
+  });
+
+  /* Tab key support */
+  editor.addEventListener('keydown', (e) => {
+    if (e.key === 'Tab') {
+      e.preventDefault();
+      const start = editor.selectionStart;
+      const end   = editor.selectionEnd;
+      const val   = editor.value;
+      editor.value = val.substring(0, start) + '  ' + val.substring(end);
+      editor.selectionStart = editor.selectionEnd = start + 2;
+      editor.dispatchEvent(new Event('input'));
+    }
+  });
+
+  /* ── PREVIEW ── */
+  function updatePreview() {
+    preview.srcdoc = editor.value;
+  }
+
+  /* ── STORAGE ── */
+  function saveToStorage() {
+    try {
+      localStorage.setItem(STORAGE_KEY, editor.value);
+    } catch (e) {
+      console.warn('localStorage unavailable:', e);
+    }
+  }
+
+  /* ── STATUS ── */
+  function updateStatus(state) {
+    if (state === 'typing') {
+      statusDot.className = 'typing';
+      statusText.textContent = 'Typing…';
+    } else {
+      statusDot.className = '';
+      statusText.textContent = 'Saved';
+    }
+  }
+
+  function updateCharCount() {
+    const n = editor.value.length;
+    charCount.textContent = n.toLocaleString() + ' char' + (n === 1 ? '' : 's');
+  }
+
+  /* ── DOWNLOAD ── */
+  btnDownload.addEventListener('click', () => {
+    const blob = new Blob([editor.value], { type: 'text/html;charset=utf-8' });
+    const url  = URL.createObjectURL(blob);
+    const a    = document.createElement('a');
+    a.href     = url;
+    a.download = 'index.html';
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(() => URL.revokeObjectURL(url), 5000);
+  });
+
+  /* ── MODAL HELPER ── */
+  let pendingAction = null;
+
+  function openModal(title, msg, confirmLabel, confirmStyle, action) {
+    modalTitle.textContent   = title;
+    modalMsg.textContent     = msg;
+    modalConfirm.textContent = confirmLabel;
+    modalConfirm.style.background = confirmStyle;
+    modalConfirm.style.color = confirmStyle === '#ffa94d' ? '#1a1a2e' : '#fff';
+    pendingAction = action;
+    modalOverlay.classList.add('open');
+    modalConfirm.focus();
+  }
+
+  function closeModal() {
+    modalOverlay.classList.remove('open');
+    pendingAction = null;
+  }
+
+  modalConfirm.addEventListener('click', () => {
+    if (pendingAction) pendingAction();
+    closeModal();
+  });
+
+  modalCancel.addEventListener('click', closeModal);
+
+  modalOverlay.addEventListener('click', (e) => {
+    if (e.target === modalOverlay) closeModal();
+  });
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && modalOverlay.classList.contains('open')) closeModal();
+  });
+
+  /* ── RESET ── */
+  btnReset.addEventListener('click', () => {
+    openModal(
+      'Reset to Default?',
+      'Your current content will be replaced with the starter template.',
+      'Reset',
+      '#ffa94d',
+      () => {
+        editor.value = DEFAULT_HTML;
+        updatePreview();
+        saveToStorage();
+        updateStatus('saved');
+        updateCharCount();
+      }
+    );
+  });
+
+  /* ── CLEAR ── */
+  btnClear.addEventListener('click', () => {
+    openModal(
+      'Clear Editor?',
+      'All content will be permanently deleted.',
+      'Clear',
+      '#ff6b6b',
+      () => {
+        editor.value = '';
+        updatePreview();
+        saveToStorage();
+        updateStatus('saved');
+        updateCharCount();
+      }
+    );
+  });
+
+  /* ── DRAGGABLE DIVIDER ── */
+  let isDragging = false;
+  let startX     = 0;
+  let startW     = 0;
+
+  divider.addEventListener('mousedown', (e) => {
+    isDragging = true;
+    startX = e.clientX;
+    startW = paneEditor.getBoundingClientRect().width;
+    divider.classList.add('dragging');
+    document.body.style.cursor = 'col-resize';
+    document.body.style.userSelect = 'none';
+  });
+
+  document.addEventListener('mousemove', (e) => {
+    if (!isDragging) return;
+    const totalW = workspace.getBoundingClientRect().width;
+    const divW   = divider.offsetWidth;
+    const delta  = e.clientX - startX;
+    let newW     = startW + delta;
+    const minW   = 160;
+    const maxW   = totalW - divW - minW;
+    newW = Math.max(minW, Math.min(maxW, newW));
+    paneEditor.style.flex = 'none';
+    paneEditor.style.width = newW + 'px';
+  });
+
+  document.addEventListener('mouseup', () => {
+    if (!isDragging) return;
+    isDragging = false;
+    divider.classList.remove('dragging');
+    document.body.style.cursor = '';
+    document.body.style.userSelect = '';
+  });
+
+  /* double-click divider → reset to equal split */
+  divider.addEventListener('dblclick', () => {
+    paneEditor.style.flex = '1';
+    paneEditor.style.width = '';
+  });
+
+})();
+</script>
+</body>
+</html>
